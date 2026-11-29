@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{BTreeSet, HashMap},
+    time::Duration,
+};
 
 use corten::{Route, ToJson, form::SubmitField, prelude::*, script::ElementId};
 use corten_ui::{Choice, ComboBox, Picker};
@@ -46,8 +49,10 @@ struct SetPickId;
 #[derive(Id)]
 struct SetChoicesId;
 #[derive(Id)]
+struct YearFilterId;
+#[derive(Id)]
 struct SearchId;
-/// What the search looks in: this set, or every set's card numbers.
+/// What the search looks in: this set, or across sets.
 #[derive(Id)]
 struct SearchLabelId;
 /// The summary of the filters folded away.
@@ -336,6 +341,7 @@ pub fn IntakeScreen<'a>(
                         checked={listing.scope == Scope::AllSets}
                     >
                 </Switch>
+                <YearFilter listing={listing} />
                 <label>
                     "Condition"
                     <select
@@ -619,15 +625,16 @@ fn searched(selection: &Selection) -> bool {
         .is_some_and(|s| !s.trim().is_empty())
 }
 
-/// What changes on the screen with the filters, the answer to them with JavaScript: the sets to
-/// choose from, what the search looks in, the summary of the filters folded away, why nothing is
-/// listed, and the products, which the script draws the rows from with the counts it holds (and
+/// What changes on the screen with the filters, the answer to them with JavaScript: the sets and
+/// years to choose from, what the search looks in, the summary of the filters folded away, why
+/// nothing is listed, and the products, which the script draws the rows from with the counts it holds (and
 /// the sort link from the address). The page draws each part in its place, so the two cannot
 /// drift. None holds the screen's refs, which only the screen's own markup can put on an element.
 #[component]
 pub fn ListingParts<'a>(listing: &'a Listing) -> impl Patch {
     html! {
         <SetPicker listing={listing} />
+        <YearFilter listing={listing} />
         <SearchLabel scope={listing.scope} />
         <MoreFilters selection={&listing.selection} />
 
@@ -651,14 +658,36 @@ fn SetPicker<'a>(listing: &'a Listing) -> impl Patch {
     }
 }
 
-/// What the search looks in: this set, or every set's card numbers.
+#[component]
+fn YearFilter<'a>(listing: &'a Listing) -> impl Patch {
+    let all_sets = listing.scope == Scope::AllSets;
+    let selected = listing.selection.year;
+    html! {
+        <div id={YearFilterId} hidden={!all_sets}>
+            if all_sets {
+                let years: BTreeSet<i32> = listing.sets.iter().filter_map(Set::release_year).collect();
+                <label>
+                    "Release Year"
+                    <select class={Select {}} name={Selection::FIELDS.year}>
+                        <option value="" selected={selected.is_none()}>"All years"</option>
+                        for year in years.into_iter().rev() {
+                            <option value={year} selected={Some(year) == selected}>{year}</option>
+                        }
+                    </select>
+                </label>
+            }
+        </div>
+    }
+}
+
+/// What the search looks in: this set, or across sets.
 #[component]
 fn SearchLabel(scope: Scope) -> impl Patch {
     html! {
         <span id={SearchLabelId}>
             match scope {
                 Scope::Set => "Search this set by name or number",
-                Scope::AllSets => "Card number, in every set",
+                Scope::AllSets => "Search across sets by name or number",
             }
         </span>
     }
@@ -672,8 +701,7 @@ fn MoreFilters<'a>(selection: &'a Selection) -> impl Patch {
     }
 }
 
-/// Why nothing is listed, when nothing is: every set searched without a card number or with one
-/// found nowhere, or a set with no SKUs. A set's search that finds nothing is the script's.
+/// Why nothing is listed. A single set's search that finds nothing is the script's.
 #[component]
 fn NothingListed<'a>(listing: &'a Listing) -> impl Patch {
     let term = listing
@@ -688,13 +716,16 @@ fn NothingListed<'a>(listing: &'a Listing) -> impl Patch {
                 match (listing.scope, term) {
                     (Scope::AllSets, None) => {
                         <Notice variant={AlertVariant::Info}>
-                            "Enter a card number to search across all sets in the selected product line."
+                            "Enter a card name or number to search across sets in the selected product line."
                         </Notice>
                     }
                     (Scope::AllSets, Some(term)) => {
                         <Notice variant={AlertVariant::Warning}>
-                            "No matches found for card number \""{term}
-                            "\" in the selected product line."
+                            "No matches found for \""{term}"\""
+                            if let Some(year) = listing.selection.year {
+                                " in "{year}
+                            }
+                            "."
                         </Notice>
                     }
                     (Scope::Set, None) => {
@@ -1184,7 +1215,7 @@ mod tests {
     use super::{
         CountForm, Counted, IntakeListing, IntakeRow, ListedProductsId, ListingParts,
         MoreFiltersId, NothingListedId, ProductPages, RowOf, SearchLabelId, SetChoicesId,
-        SetPickId, count_form, count_form_prefix, key_of, skus_of,
+        SetPickId, YearFilter, YearFilterId, count_form, count_form_prefix, key_of, skus_of,
     };
     use crate::{
         features::inventory_intake::{
@@ -1603,16 +1634,22 @@ mod tests {
             set: Some(2),
             ..Selection::default()
         };
-        let set = |id: i32, name: &str| Set {
+        let set = |id: i32, name: &str, release_date: Option<&str>| Set {
             id,
             name: name.into(),
             abbreviation: None,
-            release_date: None,
+            release_date: release_date.map(str::to_owned),
         };
-        let listing = Listing {
+        let mut listing = Listing {
             selection: selection.clone(),
             line: 3,
-            sets: vec![set(1, "Base Set"), set(2, "Jungle")],
+            sets: vec![
+                set(1, "Base Set", Some("1999-01-09T00:00:00")),
+                set(2, "Jungle", Some("1999-06-16T00:00:00")),
+                set(3, "Neo Genesis", Some("2000-12-16")),
+                set(4, "Undated", None),
+                set(5, "Unknown release", Some("2025-99-99")),
+            ],
             set: Some(2),
             scope: Scope::Set,
             condition: Condition::NearMint,
@@ -1624,9 +1661,10 @@ mod tests {
             stock: Some(HashMap::from([(11, 3)])),
         };
         let html = ListingParts { listing: &listing }.to_html();
-        let ids: [ElementId; 6] = [
+        let ids: [ElementId; 7] = [
             ElementId::of(&SetChoicesId),
             ElementId::of(&SetPickId),
+            ElementId::of(&YearFilterId),
             ElementId::of(&SearchLabelId),
             ElementId::of(&MoreFiltersId),
             ElementId::of(&NothingListedId),
@@ -1655,13 +1693,27 @@ mod tests {
         // The picker shows the set listed, in its select and in its text.
         assert!(html.contains(r#"<option value="2" selected>"#), "{html}");
         assert!(
-            html.contains(r#"role="combobox""#) && html.contains(r#"value="Jungle""#),
+            html.contains(r#"role="combobox""#) && html.contains(r#"value="Jungle - 6/16/1999""#),
             "{html}"
         );
         assert!(!html.contains(r#"<option value="1" selected>"#), "{html}");
 
         let listed = IntakeListing::of(&listing);
         assert_eq!(listed.address, "/inventory-manager?line=3&set=2");
+        assert!(!html.contains("Release Year"));
+
+        listing.scope = Scope::AllSets;
+        listing.selection.scope = Some(Scope::AllSets);
+        listing.selection.year = Some(1999);
+        let year_filter = YearFilter { listing: &listing }.to_html();
+        assert!(year_filter.contains("All years"), "{year_filter}");
+        let newer = year_filter.find(r#"value="2000""#).expect("2000 option");
+        let selected = year_filter
+            .find(r#"value="1999" selected"#)
+            .expect("selected 1999 option");
+        assert!(newer < selected, "{year_filter}");
+        assert_eq!(year_filter.matches("<option").count(), 3, "{year_filter}");
+        assert!(IntakeListing::of(&listing).address.contains("year=1999"));
         assert_eq!(listed.products.len(), 1);
         assert_eq!(
             listed.products[0].stock,
@@ -1787,6 +1839,8 @@ mod tests {
     fn a_page_link_keeps_the_filters() {
         let selection = Selection {
             line: Some(3),
+            scope: Some(Scope::AllSets),
+            year: Some(1999),
             search: Some("pika chu".into()),
             page: Some(3),
             ..Selection::default()
@@ -1807,7 +1861,9 @@ mod tests {
         for link in &links {
             assert!(link.starts_with("/inventory-manager?"), "{link}");
             assert!(
-                link.contains("line=3") && link.contains("search=pika"),
+                link.contains("line=3")
+                    && link.contains("search=pika")
+                    && link.contains("year=1999"),
                 "{link}"
             );
             assert_eq!(link.matches("page=").count(), 1, "{link}");

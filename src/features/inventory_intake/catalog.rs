@@ -179,6 +179,15 @@ pub struct Set {
 }
 
 impl Set {
+    pub fn release_year(&self) -> Option<i32> {
+        use chrono::Datelike;
+
+        self.release_date
+            .as_deref()
+            .and_then(release_day)
+            .map(|day| day.year())
+    }
+
     /// `SV10 - Destined Rivals - 5/30/2025`, as the set picker labels it.
     pub fn label(&self) -> String {
         let mut label = String::new();
@@ -197,8 +206,12 @@ impl Set {
 
 /// `2025-05-30T00:00:00` as `5/30/2025`.
 fn short_date(date: &str) -> Option<String> {
-    let day = chrono::NaiveDate::parse_from_str(date.get(..10)?, "%Y-%m-%d").ok()?;
+    let day = release_day(date)?;
     Some(day.format("%-m/%-d/%Y").to_string())
+}
+
+fn release_day(date: &str) -> Option<chrono::NaiveDate> {
+    chrono::NaiveDate::parse_from_str(date.get(..10)?, "%Y-%m-%d").ok()
 }
 
 /// A line's active sets, newest first, those without a release date last: the order Page Up and
@@ -257,28 +270,47 @@ pub async fn set_skus(db: &Database, product_line: i32, set: i32) -> sqlx::Resul
     .await
 }
 
-/// Every SKU of the line's products whose card number matches, in any set: `3` finds `003/120`,
-/// `3/120` finds `003/120`, and text with letters (`SWSH050`) also finds numbers containing it.
-pub async fn card_number_skus(
+/// Search the line by card number first, then by name, within the selected year's sets if given.
+pub async fn search_skus(
     db: &Database,
     product_line: i32,
-    number: &str,
+    query: &str,
+    set_ids: Option<&[i32]>,
 ) -> sqlx::Result<Vec<Sku>> {
-    let Some(matching) = NumberMatch::of(number) else {
+    let Some(matching) = NumberMatch::of(query) else {
         return Ok(Vec::new());
     };
-    sqlx::query_as(&format!(
+    let by_number = sqlx::query_as(&format!(
         "SELECT {SKU_COLUMNS}, sp.number AS card_number, cs.release_date
          FROM set_products sp
          JOIN products p ON p.product_id = sp.product_id
          LEFT JOIN category_sets cs ON cs.category_id = p.product_line_id AND cs.set_name_id = sp.set_name_id
          CROSS JOIN LATERAL jsonb_to_recordset(p.skus_json) AS s(sku int, condition text, variant text, language text)
-         WHERE p.product_line_id = $1 AND {}",
+         WHERE p.product_line_id = $1 AND ($4::int[] IS NULL OR sp.set_name_id = ANY($4)) AND {}",
         matching.condition()
     ))
     .bind(product_line)
     .bind(matching.normalized)
     .bind(matching.raw)
+    .bind(set_ids)
+    .fetch_all(&db.0)
+    .await?;
+    if !by_number.is_empty() {
+        return Ok(by_number);
+    }
+
+    sqlx::query_as(&format!(
+        "SELECT {SKU_COLUMNS}, sp.number AS card_number, cs.release_date
+         FROM products p
+         LEFT JOIN set_products sp ON sp.product_id = p.product_id AND sp.set_name_id = p.set_id
+         LEFT JOIN category_sets cs ON cs.category_id = p.product_line_id AND cs.set_name_id = p.set_id
+         CROSS JOIN LATERAL jsonb_to_recordset(p.skus_json) AS s(sku int, condition text, variant text, language text)
+         WHERE p.product_line_id = $1 AND p.product_name ILIKE $2 ESCAPE '\\'
+           AND ($3::int[] IS NULL OR p.set_id = ANY($3))"
+    ))
+    .bind(product_line)
+    .bind(format!("%{}%", escape_like(query.trim())))
+    .bind(set_ids)
     .fetch_all(&db.0)
     .await
 }

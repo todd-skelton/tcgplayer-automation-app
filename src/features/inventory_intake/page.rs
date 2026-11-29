@@ -63,7 +63,7 @@ pub struct Listing {
     pub scope: Scope,
     pub condition: Condition,
     /// Every product the filters keep, by name, A to Z, before the search: the set's, or those
-    /// found by card number across sets. The page brings them all for its script.
+    /// found across sets. The page brings them all for its script.
     pub listed: Vec<Product>,
     /// The page of products shown.
     pub products: Vec<Product>,
@@ -84,9 +84,26 @@ impl Listing {
             .filter(|id| sets.iter().any(|s| s.id == *id))
             .or_else(|| sets.first().map(|s| s.id));
         let scope = selection.scope.unwrap_or_default();
+        let mut selection = selection.clone();
+        let year_sets = selection
+            .year
+            .filter(|_| scope == Scope::AllSets)
+            .and_then(|year| {
+                let ids: Vec<i32> = sets
+                    .iter()
+                    .filter(|set| set.release_year() == Some(year))
+                    .map(|set| set.id)
+                    .collect();
+                (!ids.is_empty()).then_some(ids)
+            });
+        if year_sets.is_none() {
+            selection.year = None;
+        }
         let search = selection.search.as_deref().unwrap_or("").trim();
         let skus = match (scope, set) {
-            (Scope::AllSets, _) => catalog::card_number_skus(db, line, search).await?,
+            (Scope::AllSets, _) => {
+                catalog::search_skus(db, line, search, year_sets.as_deref()).await?
+            }
             (Scope::Set, Some(set)) => catalog::set_skus(db, line, set).await?,
             (Scope::Set, None) => Vec::new(),
         };
@@ -110,12 +127,12 @@ impl Listing {
         let skus: Vec<i32> = listed.iter().flat_map(Product::all_skus).collect();
         let stock = stock::in_stock(db, &skus).await;
         Ok(Listing {
-            selection: selection.clone(),
             line,
             sets,
             set,
             scope,
             condition: selection.condition.unwrap_or_default(),
+            selection,
             listed,
             products,
             page,

@@ -96,6 +96,7 @@ pub mod url {
         pub line: Option<i32>,
         pub set: Option<i32>,
         pub scope: Option<Scope>,
+        pub year: Option<i32>,
         pub search: Option<String>,
         pub product_type: Option<ProductType>,
         #[serde(default)]
