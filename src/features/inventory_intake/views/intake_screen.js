@@ -5,7 +5,7 @@
 // The page brings every product the filters keep (`listed`). Typing in the search narrows a
 // set's at once (`set_search.js`, the server's rule), and the sort, the pages, the rows per page
 // and the condition are drawn here too, with no request: the rows are `IntakeRow` views copied
-// from the screen's template. A card number in every set is searched by the server, and another
+// from the screen's template. A search across sets is done by the server, and another
 // set, product line or filter is answered with the parts that change with it and the products
 // it keeps (the filters are a GET `data-patch` form): the rows are drawn from them here, and the
 // address says which set is shown, a new entry in the history, as a page would be.
@@ -213,8 +213,8 @@ function draw(k) {
  * The products the page brought, which the screen draws from from now on. Those a set's answer
  * brings are drawn at once with the counts the screen holds, and the address says which set it
  * is: a new history entry, so Back returns to the set before. The table shows the set's column
- * where the products need it: last for one set's, beside the SKU for every set's. A card number
- * found in every set puts focus on the first product's field, as after a search of the set.
+ * where the products need it: last for one set's, beside the SKU when searching across sets.
+ * A search across sets puts focus on the first product's field, as after a search of the set.
  * @param {IntakeListing} listing
  */
 export function listed(listing) {
@@ -486,7 +486,7 @@ export function filtered(event, k) {
 /**
  * The filters sent. A search of the set sent from the search (Enter, or the Search button) is
  * drawn here with no request, and the first product's field takes focus, as after any search;
- * a card number in every set, and the other filters, are sent for the products they keep.
+ * a search across sets and the other filters are sent for the products they keep.
  * @param {SubmitEvent} event @param {Keys} k
  */
 export function submitted(event, k) {
