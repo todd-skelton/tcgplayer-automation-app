@@ -12,7 +12,8 @@
 //
 // In a count field: + and - step it, typing sets it (sent when the field is left or Enter is
 // pressed), Enter on a field not yet changed adds one, and either way goes back to the search;
-// Up and Down move to the row above or below. Anywhere on the screen: Ctrl+Up and Ctrl+Down (Cmd
+// Up and Down move to the row above or below. Keypad * cycles the condition from the search or a
+// count field. Anywhere on the screen: Ctrl+Up and Ctrl+Down (Cmd
 // on a Mac) step the condition, Page Up and Page Down the set, with an empty search to type in.
 // A set picked in the set picker is listed the same way, so a card number can be typed next.
 //
@@ -301,7 +302,7 @@ function stepCondition(k, by, from) {
   shown(k, from);
 }
 
-/** After the condition changed: the rows are drawn in it, and the focused row's field takes focus. @param {Keys} k @param {EventTarget | null} from */
+/** After the condition changed: redraw the rows and keep focus on the same row's field, or return to search if it has none. @param {Keys} k @param {EventTarget | null} from */
 function shown(k, from) {
   const row = from instanceof Element ? from.closest("tr") : null;
   const at = row && k.rows.contains(row) ? Array.from(k.rows.rows).indexOf(/** @type {HTMLTableRowElement} */ (row)) : -1;
@@ -309,6 +310,7 @@ function shown(k, from) {
   const now = at >= 0 ? k.rows.rows[at] : undefined;
   const field = now ? fieldOf(now) : null;
   if (field) focusField(field);
+  else if (at >= 0) k.search.focus();
 }
 
 /**
@@ -320,14 +322,21 @@ export function keys(event, screen, k) {
   if (event.defaultPrevented || event.isComposing) return;
   const target = event.target;
   if (target instanceof Node && target !== document.body && !screen.contains(target)) return;
+  const count = isCount(target);
   const primary = (event.ctrlKey || event.metaKey) && !(event.ctrlKey && event.metaKey) && !event.altKey;
   if (primary && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
     event.preventDefault();
-    if (isCount(target)) commit(target);
+    if (count) commit(target);
     return stepCondition(k, event.key === "ArrowUp" ? -1 : 1, target);
   }
   if (event.ctrlKey || event.altKey || event.metaKey) return;
-  if (isCount(target)) {
+  if (event.code === "NumpadMultiply" && (count || target === k.search)) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (count) commit(target);
+    return stepCondition(k, 1, target);
+  }
+  if (count) {
     const key = event.key;
     if (key === "ArrowUp" || key === "ArrowDown") {
       event.preventDefault();
