@@ -1003,8 +1003,8 @@ impl RowOf {
 /// copies in stock alone, neither of which changes the room it takes, so its field is in the same
 /// place whatever the row holds: the stock is what the count adds to, on its left. On its right is
 /// what tells apart the rows a card number finds: the printing (filled, unless Normal), the
-/// language unless English, and the condition. Then the card number, the name with its rarity, and the set, which has two
-/// cells of which the table shows one (`data-all-sets`). The condition and the name take the
+/// language unless English, and the condition. Then the card number, the name with its rarity, and
+/// the set, which has two cells of which the table shows one (`data-all-sets`). The row takes the
 /// condition's color while the product has a SKU in it (`data-condition`); a row without one has
 /// its count form hidden (`data-missing`), which the keys skip.
 ///
@@ -1108,7 +1108,7 @@ pub fn IntakeRow<'a>(
             <td class={(SetColumn, SetBeside)}>{set}</td>
             <td class={NumberColumn}>{number}</td>
             <td class={NameColumn}>
-                <span class={ProductName}>{product_name}</span>
+                <span>{product_name}</span>
                 <span class={Rarity}>{rarity}</span>
             </td>
             <td class={(SetColumn, SetLast)}>{set}</td>
