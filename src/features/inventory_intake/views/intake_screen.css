@@ -98,28 +98,31 @@
 /* The row a count is typed into, so which product takes it is plain when a card number finds
    several. More specific than the table's hover, which would otherwise draw over it. */
 .intake-screen .product-row:focus-within {
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
   & > td:first-child {
     box-shadow: inset 4px 0 0 var(--primary);
   }
 }
-/* A row in its condition's color while the product has a SKU in it, as the React grid's
-   getConditionColor (`info.main`, `success.main`, ...): Near Mint and a sealed product's plain.
-   The condition's badge takes it as its tone, and the name as its color. */
+/* Use the condition's tone across the row when it has a SKU in that condition.
+   Near Mint and sealed products stay neutral. */
 .product-row {
   --row-tone: var(--foreground);
 }
 .product-row[data-condition="lightly-played"] {
   --row-tone: var(--info);
+  --row-tone-foreground: var(--info-foreground);
 }
 .product-row[data-condition="moderately-played"] {
   --row-tone: var(--success);
+  --row-tone-foreground: var(--success-foreground);
 }
 .product-row[data-condition="heavily-played"] {
   --row-tone: var(--warning);
+  --row-tone-foreground: var(--warning-foreground);
 }
 .product-row[data-condition="damaged"] {
   --row-tone: var(--destructive);
+  --row-tone-foreground: var(--destructive-foreground);
 }
 .product-row[data-missing] {
   --row-tone: var(--foreground);
@@ -127,8 +130,22 @@
 .product-row .condition-name {
   --kit-tone: var(--row-tone);
 }
-.product-row:not([data-missing], [data-condition="near-mint"], [data-condition=""]) .product-name {
+.product-row[data-condition]:not([data-missing], [data-condition="near-mint"], [data-condition=""]) {
   color: var(--row-tone);
+  & :is(.set-column, .rarity, .quantity, .count button) {
+    color: inherit;
+  }
+  & .sku > span {
+    --kit-tone: var(--row-tone);
+  }
+  & .printing {
+    --kit-tone-fill: var(--row-tone);
+    --kit-tone-text: var(--row-tone-foreground);
+  }
+  & .printing:is([data-printing=""], :not([data-printing])) {
+    --kit-tone-fill: transparent;
+    --kit-tone-text: var(--row-tone);
+  }
 }
 /* No SKU in the condition chosen: the condition's label is a warning, and the row has no count. */
 .product-row[data-missing] .condition-name {
@@ -147,8 +164,7 @@
     display: none;
   }
 }
-/* A printing other than Normal is filled, in the text's own color rather than a condition's, so
-   the row that is not the plain card stands out; Normal is plain text. */
+/* A printing other than Normal is filled so it stands out; Normal is plain text. */
 .product-row .printing {
   --kit-tone-fill: var(--foreground);
   --kit-tone-text: var(--background);
