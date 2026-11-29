@@ -1552,6 +1552,92 @@ mod tests {
         );
     }
 
+    #[test]
+    fn keypad_multiply_cycles_condition_without_taking_slash_from_search() {
+        let script = r#"
+            import assert from "node:assert/strict";
+            import { registerHooks } from "node:module";
+            const stubs = {
+                corten: "export const keep = (init) => (globalThis.kept ??= init());",
+                "corten/views": "export class IntakeRow {} export const rows = () => { throw new Error('no rows'); };",
+            };
+            registerHooks({
+                resolve(specifier, context, next) {
+                    const code = stubs[specifier];
+                    if (code === undefined) return next(specifier, context);
+                    return { url: "data:text/javascript," + encodeURIComponent(code), shortCircuit: true };
+                },
+            });
+            class Node {
+                contains(other) { return (this.kids ?? []).includes(other); }
+            }
+            class Element extends Node {
+                closest() { return this.row ?? null; }
+            }
+            class HTMLInputElement extends Element {
+                constructor(dataset, value) { super(); this.dataset = dataset; this.value = value; }
+                focus() { document.activeElement = this; }
+                select() { this.selected = true; }
+                checkVisibility() { return true; }
+            }
+            Object.assign(globalThis, { Node, Element, HTMLInputElement, document: { body: new Node(), activeElement: null } });
+            const { keys, typed } = await import("./src/features/inventory_intake/views/intake_screen.js");
+            const screen = new Node();
+            const search = new HTMLInputElement({}, "58/102");
+            const quantity = new HTMLInputElement({ sku: "10" }, "3");
+            const nextQuantity = new HTMLInputElement({ sku: "11" }, "0");
+            const conditions = { options: { length: 5 }, selectedIndex: 4 };
+            const row = new Element();
+            row.querySelectorAll = () => conditions.selectedIndex === 1 ? [nextQuantity] : [];
+            quantity.row = nextQuantity.row = row;
+            screen.kids = [search, quantity, nextQuantity];
+            const k = {
+                search, conditions,
+                rows: { rows: [row], contains: (other) => other === row },
+                set: { querySelector: () => null },
+            };
+            const press = (key, code, target, flags = {}) => {
+                const event = { key, code, target, ...flags, preventDefault() { this.defaultPrevented = true; } };
+                keys(event, screen, k);
+                return Boolean(event.defaultPrevented);
+            };
+            search.focus();
+            assert.equal(press("*", "NumpadMultiply", search), true);
+            assert.equal(conditions.selectedIndex, 0);
+            assert.equal(press("*", "NumpadMultiply", search, { repeat: true }), true);
+            assert.equal(press("/", "NumpadDivide", search), false);
+            assert.equal(press("/", "Slash", search), false);
+            assert.equal(press("*", "Digit8", search, { shiftKey: true }), false);
+            assert.equal(conditions.selectedIndex, 0);
+            assert.equal(document.activeElement, search);
+            assert.equal(search.value, "58/102");
+
+            const submitted = [];
+            quantity.defaultValue = "0";
+            quantity.form = { requestSubmit: () => submitted.push([quantity.value, conditions.selectedIndex]) };
+            quantity.focus();
+            typed({ target: quantity }, k);
+            assert.equal(press("*", "NumpadMultiply", quantity), true);
+            assert.deepEqual(submitted, [["3", 0]]);
+            assert.equal(conditions.selectedIndex, 1);
+            assert.equal(document.activeElement, nextQuantity);
+            assert.equal(nextQuantity.selected, true);
+            assert.equal(press("*", "NumpadMultiply", nextQuantity), true);
+            assert.equal(conditions.selectedIndex, 2);
+            assert.equal(document.activeElement, search);
+            assert.equal(search.value, "58/102");
+        "#;
+        let out = std::process::Command::new("node")
+            .args(["--input-type=module", "-e", script])
+            .output()
+            .expect("node runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     /// A set picked in the picker is listed as Page Down lists the next: the search emptied, with
     /// focus, and the filters sent. The picker emptied and left picks none, so the set listed is
     /// asked for again and the search is left as it is. The picker's text changing is no filter,
