@@ -1,6 +1,6 @@
 # Production Docker Deployment
 
-The production stack is three containers: an nginx proxy on port `3001`, PostgreSQL, and the app, a Corten (Rust) server that serves every screen and JSON route, runs every background job and applies the SQL migrations as it starts (`MIGRATE_ON_START`). `docs/prod-cutover.md` records how it moved there from the Node app.
+The production stack is three containers: an nginx proxy on `127.0.0.1:3001`, PostgreSQL, and the app, a Corten (Rust) server that serves every screen and JSON route, runs every background job and applies the SQL migrations as it starts (`MIGRATE_ON_START`). `docs/prod-cutover.md` records how it moved there from the Node app.
 
 ## Quick Start
 
@@ -23,7 +23,7 @@ The app runs in one of two slots, blue (`web-blue`) or green (`web-green`). `pro
 
 If the new slot never becomes healthy, the release stops it and the old slot keeps serving.
 
-`deploy/nginx/active/active.conf` records which slot receives traffic. It is written by the release and ignored by git; `http://localhost:3001/proxy-health` names the slot.
+`deploy/nginx/active/active.conf` records which slot receives traffic. It is written by the release and ignored by git; `http://127.0.0.1:3001/proxy-health` names the slot.
 
 ### Migrations
 
@@ -50,7 +50,7 @@ PUBLICATION_WORKER=1
 MIGRATE_ON_START=1
 ```
 
-The app answers only to `localhost` and IP addresses unless told the names it is served under; any other `Host` gets `421`. If the app is reached by a name (`http://automation.lan:3001`, or a proxy that terminates HTTPS such as Tailscale Serve), list it there too (`HOSTS=automation.lan,.ts.net`; a leading dot takes every subdomain).
+For remote access, use a trusted HTTPS proxy such as Tailscale Serve on the Docker host, pointing at `http://127.0.0.1:3001`. Set `HOSTS` to the exact name the proxy serves. The app rejects other named `Host` values with `421`, but this is not authentication; restrict access at the HTTPS proxy or tailnet policy and do not publish the app to the internet.
 
 The production compose file sets:
 
@@ -100,6 +100,8 @@ This backs up the standalone development database (`docker-compose.db.yml`) to `
 
 PostgreSQL data is stored in the named Docker volume `postgres-data`. The app logs to its container (`npm run prod:logs`).
 
+Use a PostgreSQL custom-format logical dump (`pg_dump -Fc`) and restore it into a fresh database when moving hosts. Backups contain provider credentials: encrypt them and limit access. Before the final dump, drain pending marketplace writes and stop both the source proxy and app slots while leaving PostgreSQL running. Run no destination production workers until the source app is stopped and the restore has been verified. Once the destination accepts writes, the source database is stale and must not be restarted as a quick rollback.
+
 ## Troubleshooting
 
 ```bash
@@ -114,4 +116,4 @@ npm run prod:clean
 npm run prod:deploy
 ```
 
-If port `3001` is already in use, change the host-side port mapping in `docker-compose.prod.yml`.
+If port `3001` is already in use, free it before deploying. The release script checks traffic through this port.

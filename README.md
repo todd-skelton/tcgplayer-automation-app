@@ -101,11 +101,11 @@ Build and start the production stack:
 npm run prod:deploy
 ```
 
-The production app is exposed at `http://localhost:3001`.
+The production app is available on the Docker host at `http://127.0.0.1:3001`. Use a trusted HTTPS proxy on that host for remote access.
 The production Docker stack reads `.env.production.local`, so production uses
 the live EasyPost API on deploy.
 
-The app answers only to `localhost`, IP addresses and the names listed in `HOSTS`; any other `Host` gets 421. When the app is reached by a name (`automation.lan`, or a reverse proxy that terminates HTTPS such as Tailscale Serve at `https://<machine>.<tailnet>.ts.net` proxying to `http://localhost:3001`), list it in `.env.production.local` (`HOSTS=automation.lan,.ts.net`; a leading dot takes every subdomain) and restart.
+The app answers only to `localhost`, IP addresses and the names listed in `HOSTS`; any other `Host` gets 421. When using Tailscale Serve to proxy to `http://127.0.0.1:3001`, set `HOSTS` in `.env.production.local` to the exact HTTPS hostname and restart. Restrict who can reach the app through tailnet policy; `HOSTS` is not authentication.
 
 When you deploy through `npm run prod:deploy`, `npm run prod:update`, `npm run prod:start`, or `npm run prod:restart`, the repo fetches `origin/master` and refuses to run unless the working tree is clean and local `HEAD` exactly matches `origin/master`. This keeps production aligned with the remote `master` branch instead of whichever local branch happens to be checked out. Direct `docker compose -f docker-compose.prod.yml ...` commands still work, but they bypass that protection.
 
