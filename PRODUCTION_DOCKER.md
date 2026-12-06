@@ -4,13 +4,15 @@ The production stack is three containers: an nginx proxy on `127.0.0.1:3001`, Po
 
 ## Quick Start
 
-Deploy the production stack:
+Merge the change to `master`, then release it from any checkout on the XPS or mini PC:
 
 ```bash
-npm run prod:deploy
+npm run prod:release
 ```
 
-The guarded `npm run prod:*` commands are the supported production entrypoints. `prod:deploy`, `prod:update`, `prod:start` and `prod:restart` fetch `origin/master` and refuse to run unless the local checkout is clean and `HEAD` exactly matches `origin/master`. They also refuse to run unless `.env.production.local` sets every job's switch (`scripts/cortenSwitches.mjs`), so no job is left with nothing to run it.
+`prod:release` uses the dedicated deployment checkout on the Linux mini PC, connecting through the SSH alias `minipc` when run off-host. It fast-forwards a clean `master` checkout and runs the cached production update there. `npm run prod:release -- --check` verifies the target without updating it. A merge by itself does not deploy. Develop in a separate checkout or worktree on the mini PC.
+
+`prod:deploy`, `prod:update`, `prod:start` and `prod:restart` refuse to run outside the dedicated mini PC checkout, use the mini PC's local Docker socket, and require a clean checkout matching `origin/master`. `prod:deploy`, `prod:update` and `prod:start` also require `.env.production.local` to set every job's switch (`scripts/cortenSwitches.mjs`).
 
 ## Releases Without Downtime
 
@@ -64,6 +66,7 @@ Seller Portal posts (prices, quantities, staged pricing imports) change the live
 ## Commands
 
 ```bash
+npm run prod:release
 npm run prod:deploy
 npm run prod:update
 npm run prod:start
@@ -75,18 +78,17 @@ npm run prod:shell
 npm run prod:clean
 ```
 
-- `prod:deploy`, `prod:update`, `prod:start` and `prod:restart` are blocked unless the repo has no uncommitted changes and the checked-out commit matches `origin/master`.
 - `prod:stop`, `prod:logs`, `prod:status`, `prod:shell` and `prod:clean` remain unguarded for operational use.
-- The guard is commit-based, not branch-name-based, so a detached `HEAD` is allowed only when it points to the same commit as `origin/master`.
+- The direct start and update commands check the commit, so a detached `HEAD` at `origin/master` is allowed in the production checkout. `prod:release` requires the deployment checkout to be on `master` so it can fast-forward it.
 
-Direct Docker Compose commands bypass the source guard:
+Direct Docker Compose commands bypass the host and source guards. Use them only for inspection:
 
 ```bash
 docker compose -f docker-compose.prod.yml --profile "*" logs -f
 docker compose -f docker-compose.prod.yml --profile "*" ps
 ```
 
-The app slots sit behind compose profiles, so pass `--profile "*"` to include them, and release through `npm run prod:deploy` rather than `up --build`, which would not switch the proxy.
+The app slots sit behind compose profiles, so pass `--profile "*"` to include them. Release through `npm run prod:release` rather than `up --build`, which would not switch the proxy.
 
 ## Refresh Dev Data From Production
 
