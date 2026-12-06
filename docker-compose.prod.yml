@@ -22,6 +22,8 @@ x-web: &web
     context: .
     dockerfile: Dockerfile
     target: web
+    labels:
+      org.opencontainers.image.revision: ${PRODUCTION_REVISION:-unlabeled}
     # A git repository holding the Corten commit Cargo.lock pins, built from in place of GitHub
     # (CORTEN_SOURCE=path/to/corten.git npm run prod:update); empty by default.
     additional_contexts:
