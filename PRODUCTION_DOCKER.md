@@ -4,15 +4,33 @@ The production stack is three containers: an nginx proxy on `127.0.0.1:3001`, Po
 
 ## Quick Start
 
-Merge the change to `master`, then release it from any checkout on the XPS or mini PC:
+Merge the change to `master`. GitHub Actions runs the production release gate, and a systemd timer on the mini PC releases the latest `master` commit once its gate passes. To release manually from any checkout on the XPS or mini PC:
 
 ```bash
 npm run prod:release
 ```
 
-`prod:release` uses the dedicated deployment checkout on the Linux mini PC, connecting through the SSH alias `minipc` when run off-host. It fast-forwards a clean `master` checkout and runs the cached production update there. `npm run prod:release -- --check` verifies the target without updating it. A merge by itself does not deploy. Develop in a separate checkout or worktree on the mini PC.
+`prod:release` uses the dedicated deployment checkout on the Linux mini PC, connecting through the SSH alias `minipc` when run off-host. It fast-forwards a clean `master` checkout and runs the cached production update there. It shares the automatic release lock but bypasses the GitHub gate, so use it deliberately. `npm run prod:release -- --check` verifies the target without updating it. Develop in a separate checkout or worktree on the mini PC.
 
 `prod:deploy`, `prod:update`, `prod:start` and `prod:restart` refuse to run outside the dedicated mini PC checkout, use the mini PC's local Docker socket, and require a clean checkout matching `origin/master`. `prod:deploy`, `prod:update` and `prod:start` also require `.env.production.local` to set every job's switch (`scripts/cortenSwitches.mjs`).
+
+## Automatic Releases
+
+The mini PC checks about every 90 seconds for a successful `Production release gate` run for the exact latest `master` commit. It reads public GitHub workflow results without credentials. GitHub does not connect to production; the build, migration, and traffic switch run on the mini PC. If a newer commit supersedes a candidate, the newer commit must pass its own gate. The timer leaves a stopped stack stopped and does not blindly retry a failed release of the same commit.
+
+From the production checkout, install and enable the timer as the deployment operator (who must be able to use Docker):
+
+```bash
+sudo install -m 0644 deploy/systemd/tcgplayer-automation-deploy@.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now "tcgplayer-automation-deploy@$(id -un).timer"
+```
+
+The actual deploy result is in `journalctl -u "tcgplayer-automation-deploy@$(id -un).service"`; a green GitHub run is the gate, not confirmation that the host made the switch. To pause automatic releases for maintenance, disable and stop the timer and let any running release finish before using the direct `prod:*` commands:
+
+```bash
+sudo systemctl disable --now "tcgplayer-automation-deploy@$(id -un).timer"
+```
 
 ## Releases Without Downtime
 

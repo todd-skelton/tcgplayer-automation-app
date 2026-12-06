@@ -168,6 +168,7 @@ async function assertProductionSource() {
   }
 
   console.log("Production source check passed.");
+  return localHead;
 }
 
 const allSlotsComposeArgs = [...composeArgs, "--profile", "*"];
@@ -478,25 +479,22 @@ async function main() {
   if (pinProductionDocker) assertProductionTarget();
   loadAppEnv("production");
   await ensureDockerReady();
+  if (pinProductionDocker) process.env.PRODUCTION_REVISION = await assertProductionSource();
 
   switch (command) {
     case "deploy":
-      await assertProductionSource();
       await deploy();
       break;
     case "update":
-      await assertProductionSource();
       await update();
       break;
     case "start":
-      await assertProductionSource();
       await start();
       break;
     case "stop":
       await stop();
       break;
     case "restart":
-      await assertProductionSource();
       await restart();
       break;
     case "logs":

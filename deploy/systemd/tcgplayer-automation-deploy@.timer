@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a new TCGplayer Automation production release
+
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=90s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

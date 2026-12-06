@@ -95,7 +95,7 @@ The refresh command creates a timestamped backup in `.artifacts/db-backups/` bef
 
 ## Production Docker
 
-Release the latest merged `master` on the Linux mini PC from either development machine:
+Updates to `master` deploy automatically on the Linux mini PC after the GitHub Actions production gate passes. To release manually from either development machine:
 
 ```bash
 npm run prod:release
