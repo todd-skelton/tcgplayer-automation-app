@@ -1,5 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isProductionRevision } from "./productionGate.mjs";
 
 const productionHost = "ms-a2-1";
@@ -35,6 +36,19 @@ export function localProductionDocker(args, inheritedEnv = process.env) {
   delete env.DOCKER_CONTEXT;
   delete env.DOCKER_HOST;
   return { args: ["--host", "unix:///var/run/docker.sock", ...args], env };
+}
+
+export async function confirmLiveRevision(revision, readRevision, wait = () => sleep(1_000)) {
+  let lastError;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      if (await readRevision() === revision) return;
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 5) await wait();
+  }
+  throw new Error(`The live app does not report the expected release ${revision}.`, { cause: lastError });
 }
 
 export function productionReleaseInvocation({

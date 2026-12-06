@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   assertProductionTarget,
+  confirmLiveRevision,
   localProductionDocker,
   productionReleaseInvocation,
   requiresProductionTarget,
@@ -68,4 +69,23 @@ test("the check verifies the target checkout without fetching, merging or deploy
   assert.match(args[1], /git status --porcelain/);
   assert.match(args[1], /git rev-parse --short HEAD/);
   assert.doesNotMatch(args[1], /git (fetch|merge)|npm run|docker /);
+});
+
+test("live confirmation tolerates an interrupted probe and a stale nginx slot", async () => {
+  let attempts = 0;
+  await confirmLiveRevision("new", async () => {
+    attempts++;
+    if (attempts === 1) throw new Error("old connection closed during reload");
+    return attempts === 2 ? "old" : "new";
+  }, async () => {});
+  assert.equal(attempts, 3);
+});
+
+test("live confirmation still fails if the expected revision never serves", async () => {
+  let attempts = 0;
+  await assert.rejects(confirmLiveRevision("new", async () => {
+    attempts++;
+    return "old";
+  }, async () => {}), /does not report the expected release new/);
+  assert.equal(attempts, 6);
 });
