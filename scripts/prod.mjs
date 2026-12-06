@@ -168,7 +168,7 @@ async function assertProductionSource() {
 }
 
 const allSlotsComposeArgs = [...composeArgs, "--profile", "*"];
-const PUBLIC_URL = "http://localhost:3001";
+const PUBLIC_URL = "http://127.0.0.1:3001";
 const PROXY_CONTAINER = "tcgplayer-automation-proxy-prod";
 const POSTGRES_CONTAINER = "tcgplayer-postgres-prod";
 // A slot is the Corten app (web), which the proxy sends traffic to.
