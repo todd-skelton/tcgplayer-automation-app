@@ -49,25 +49,25 @@ test("both release origins use the same guarded command on the mini PC", () => {
   assert.deepEqual(remote, { executable: "ssh", args: ["-o", "BatchMode=yes", "minipc", script] });
   assert.match(script, /hostname.*ms-a2-1/);
   assert.match(script, /cd "\$HOME\/src\/todd-skelton\/tcgplayer-automation-app"/);
-  assert.match(script, /flock -n 9/);
-  assert.match(script, /git fetch origin master\ngit merge --ff-only origin\/master\nnpm run prod:update$/);
+  assert.match(script, /node scripts\/prod-release-on-host\.mjs$/);
+  assert.doesNotMatch(script, /npm run prod:update/);
 });
 
-test("automatic releases lock, recheck, and attempt only the approved revision", () => {
+test("on-demand releases lock and recheck the approved revision", () => {
   const revision = "a".repeat(40);
   const { args } = productionReleaseInvocation({ ...production, approvedRevision: revision });
   const script = args[1];
   assert.match(script, /flock -n 9/);
   assert.ok(script.indexOf("flock -n 9") < script.indexOf("git fetch origin master"));
   assert.ok(script.includes(`if [ "$head" != ${revision} ]; then`));
-  assert.ok(script.includes(`git merge --ff-only ${revision}\nprintf '%s\\n' ${revision} > .git/tcgplayer-auto-release-attempt\nnpm run prod:update`));
+  assert.ok(script.includes(`git merge --ff-only ${revision}\nnpm run prod:update`));
   assert.throws(() => productionReleaseInvocation({ approvedRevision: "HEAD" }), /full approved release SHA/);
 });
 
-test("the check verifies the target checkout without fetching, merging or deploying", () => {
+test("check-only requests cannot enter the update path", () => {
   const { args } = productionReleaseInvocation({ ...production, check: true });
   assert.match(args[1], /git status --porcelain/);
-  assert.match(args[1], /git rev-parse --short HEAD/);
+  assert.match(args[1], /node scripts\/prod-release-on-host\.mjs --check$/);
   assert.doesNotMatch(args[1], /git (fetch|merge)|npm run|docker /);
 });
 

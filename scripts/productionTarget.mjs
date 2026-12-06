@@ -7,7 +7,6 @@ const productionHost = "ms-a2-1";
 const sshHost = "minipc";
 const checkout = "src/todd-skelton/tcgplayer-automation-app";
 const startsProduction = new Set(["deploy", "update", "start", "restart"]);
-export const autoReleaseAttemptFile = ".git/tcgplayer-auto-release-attempt";
 
 function onProductionHost(platform, host) {
   return platform === "linux" && host === productionHost;
@@ -60,18 +59,15 @@ export function productionReleaseInvocation({
   if (approvedRevision !== undefined && !isProductionRevision(approvedRevision)) {
     throw new Error("Expected a full approved release SHA.");
   }
-  const release = check
-    ? ["head=$(git rev-parse --short HEAD)", `printf 'Production target: ${productionHost}, master at %s (no deploy)\\n' "$head"`]
+  const release = check || approvedRevision === undefined
+    ? [check ? "node scripts/prod-release-on-host.mjs --check" : "node scripts/prod-release-on-host.mjs"]
     : [
       "exec 9>.git/tcgplayer-production-release.lock",
       "if ! flock -n 9; then echo 'Another production release is running.' >&2; exit 75; fi",
       "git fetch origin master",
-      ...(approvedRevision ? [
-        "head=$(git rev-parse origin/master)",
-        `if [ "$head" != ${approvedRevision} ]; then echo 'Master advanced; waiting for its new release gate.'; exit 75; fi`,
-        `git merge --ff-only ${approvedRevision}`,
-        `printf '%s\\n' ${approvedRevision} > ${autoReleaseAttemptFile}`,
-      ] : ["git merge --ff-only origin/master"]),
+      "head=$(git rev-parse origin/master)",
+      `if [ "$head" != ${approvedRevision} ]; then echo 'Master advanced; the new tip needs its own release gate.' >&2; exit 75; fi`,
+      `git merge --ff-only ${approvedRevision}`,
       "npm run prod:update",
     ];
   const command = [
