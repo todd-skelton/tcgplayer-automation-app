@@ -95,10 +95,10 @@ The refresh command creates a timestamped backup in `.artifacts/db-backups/` bef
 
 ## Production Docker
 
-Build and start the production stack:
+Release the latest merged `master` on the Linux mini PC from either development machine:
 
 ```bash
-npm run prod:deploy
+npm run prod:release
 ```
 
 The production app is available on the Docker host at `http://127.0.0.1:3001`. Use a trusted HTTPS proxy on that host for remote access.
@@ -107,6 +107,6 @@ the live EasyPost API on deploy.
 
 The app answers only to `localhost`, IP addresses and the names listed in `HOSTS`; any other `Host` gets 421. When using Tailscale Serve to proxy to `http://127.0.0.1:3001`, set `HOSTS` in `.env.production.local` to the exact HTTPS hostname and restart. Restrict who can reach the app through tailnet policy; `HOSTS` is not authentication.
 
-When you deploy through `npm run prod:deploy`, `npm run prod:update`, `npm run prod:start`, or `npm run prod:restart`, the repo fetches `origin/master` and refuses to run unless the working tree is clean and local `HEAD` exactly matches `origin/master`. This keeps production aligned with the remote `master` branch instead of whichever local branch happens to be checked out. Direct `docker compose -f docker-compose.prod.yml ...` commands still work, but they bypass that protection.
+`prod:release` fast-forwards the dedicated mini PC checkout and runs the guarded update there. `prod:deploy`, `prod:update`, `prod:start`, and `prod:restart` only run from that checkout and require it to be clean and at `origin/master`. Direct Docker Compose commands bypass these guards; do not use them to deploy.
 
 Additional production workflow details are documented in `PRODUCTION_DOCKER.md`.

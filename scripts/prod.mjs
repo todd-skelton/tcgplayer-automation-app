@@ -3,10 +3,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { loadAppEnv } from "./load-local-env.mjs";
 import { unsetSwitches } from "./cortenSwitches.mjs";
+import { assertProductionTarget, localProductionDocker, requiresProductionTarget } from "./productionTarget.mjs";
 import { pendingMigrationNames, planRelease } from "./releasePlan.mjs";
 
 const composeArgs = ["compose", "-f", "docker-compose.prod.yml"];
-loadAppEnv("production");
+const command = process.argv[2];
+const pinProductionDocker = requiresProductionTarget(command);
 const validCommands = new Set([
   "deploy",
   "update",
@@ -38,11 +40,12 @@ function run(command, args, options = {}) {
     trim = true,
   } = options;
 
+  const invocation = command === "docker" && pinProductionDocker
+    ? localProductionDocker(args)
+    : { args, env: process.env };
+
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      stdio,
-      env: process.env,
-    });
+    const child = spawn(command, invocation.args, { stdio, env: invocation.env });
 
     let stdout = "";
     let stderr = "";
@@ -467,13 +470,13 @@ function printHelp() {
 }
 
 async function main() {
-  const command = process.argv[2];
-
   if (!command || !validCommands.has(command)) {
     printHelp();
     process.exit(command ? 1 : 0);
   }
 
+  if (pinProductionDocker) assertProductionTarget();
+  loadAppEnv("production");
   await ensureDockerReady();
 
   switch (command) {
